@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kompres PDF</title>
+<style>
+:root{--bg:#e9edf1;--card:#fbfcfd;--ink:#101c2c;--mut:#566476;--line:#cbd4de;--acc:#2447d6;--soft:#e3e9fb;--bt:#fff;--bad:#b42318}
+@media(prefers-color-scheme:dark){:root{--bg:#0d131b;--card:#151d28;--ink:#e8edf3;--mut:#93a0b1;--line:#2a3646;--acc:#86a2ff;--soft:#1b2640;--bt:#0b1220;--bad:#ff8a80}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;padding:48px 18px 72px;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",sans-serif}
+main{max-width:720px;margin:0 auto}
+h1{font:700 clamp(36px,8vw,52px)/1.02 "Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",serif;letter-spacing:-.02em;margin:0 0 12px}
+h2{font:600 19px/1.3 system-ui,sans-serif;margin:32px 0 12px}
+.sub{color:var(--mut);margin:0 0 28px;max-width:56ch}
+.drop{display:block;border:2px dashed var(--line);border-radius:10px;padding:30px 22px;background:var(--card);cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.on{border-color:var(--acc);background:var(--soft)}
+.drop b{display:block;font-size:18px;color:var(--acc)}
+.drop span,.drop small{display:block;color:var(--mut)}
+.drop small{margin-top:8px;color:var(--ink);font-weight:600;word-break:break-all}
+.msg{margin:14px 0 0;color:var(--mut);min-height:1.5em}
+.msg.err{color:var(--bad);font-weight:600}
+.lv{display:grid;gap:10px}
+.lc{display:flex;gap:14px;align-items:flex-start;padding:16px;border:1.5px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer}
+.lc:has(input:checked){border-color:var(--acc);background:var(--soft)}
+.lc input{accent-color:var(--acc);width:18px;height:18px;margin-top:3px;flex:none}
+.tx{flex:1;min-width:0}
+.tx b{display:block;font-size:17px}
+.tx span{display:block;color:var(--mut);font-size:14px}
+.mb{height:7px;border-radius:4px;background:var(--line);margin-top:12px;overflow:hidden}
+.mb i{display:block;height:100%;width:0;background:var(--acc);border-radius:4px;transition:width .6s}
+.est{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.est strong{display:block}
+.est small{color:var(--mut)}
+.note,.foot{color:var(--mut);font-size:14px;margin:12px 0 0}
+.foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--line)}
+.btn{display:inline-block;margin-top:18px;padding:13px 26px;border:0;border-radius:8px;background:var(--acc);color:var(--bt);font:600 16px system-ui,sans-serif;cursor:pointer;text-decoration:none}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.btn:focus-visible,.drop:focus-within{outline:3px solid var(--acc);outline-offset:3px}
+#prog{margin-top:24px}
+.bar{height:12px;border-radius:6px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .25s}
+.card{margin-top:24px;padding:20px;border:1.5px solid var(--line);border-radius:10px;background:var(--card)}
+.st{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.st small{display:block;color:var(--mut);font-size:13px}
+.st strong{font-size:22px;font-variant-numeric:tabular-nums}
+@media(max-width:520px){.lc{flex-wrap:wrap}.est{text-align:left;width:100%;padding-left:32px}.st strong{font-size:18px}}
+</style>
+</head>
+<body>
+<main>
+<h1>Kompres PDF</h1>
+<p class="sub">Berjalan sepenuhnya di perangkat ini. Tidak memerlukan internet dan berkas tidak diunggah ke mana pun.</p>
+
+<label class="drop" id="drop">
+<input id="f" type="file" accept="application/pdf,.pdf" hidden>
+<b>Pilih berkas PDF</b>
+<span>atau tarik dan lepas ke area ini</span>
+<small id="fi"></small>
+</label>
+<p id="msg" class="msg" role="status"></p>
+
+<section id="opts" hidden>
+<h2>Level kompresi</h2>
+<div class="lv" id="lv"></div>
+<p class="note">Ukuran dan waktu adalah perkiraan, dihitung dari uji coba pada gambar terbesar di berkas. Batang biru menunjukkan ukuran akhir dibandingkan ukuran asli.</p>
+<button class="btn" id="go">Kompres sekarang</button>
+</section>
+
+<section id="prog" hidden>
+<div class="bar"><i id="bi"></i></div>
+<p id="pt" class="note"></p>
+</section>
+
+<section id="res" class="card" hidden></section>
+
+<p class="foot">Yang dikompres adalah gambar JPEG di dalam PDF, yang umum pada hasil scan dan foto kamera. PDF berisi teks murni tidak akan banyak berubah ukurannya.</p>
+</main>
+
+<script>
+const $=i=>document.getElementById(i);
+const LV={
+ target:{n:'10% dari ukuran asli',d:'Hasil dikejar sekitar 10% dari ukuran semula. Gambar diperkecil cukup agresif.',cap:1600,tg:.1},
+ rekom:{n:'Rekomendasi',d:'Seimbang antara ukuran dan ketajaman. Teks masih nyaman dibaca.',cap:1754,q:.7},
+ ekstrem:{n:'Ekstrem',d:'Ukuran sekecil mungkin. Gambar akan terlihat lebih buram.',cap:1000,q:.3}
+};
+const S={P:null,name:'',url:null};
+const fmt=b=>b<1048576?Math.max(1,Math.round(b/1024))+' KB':(b/1048576).toLocaleString('id-ID',{maximumFractionDigits:2})+' MB';
+const tt=s=>s<60?s.toFixed(s<10?1:0).replace('.',',')+' detik':Math.floor(s/60)+' menit '+Math.round(s%60)+' detik';
+const fT=s=>'sekitar '+tt(Math.max(2,Math.round(s)));
+const msg=(t,e)=>{const m=$('msg');m.textContent=t;m.className=e?'msg err':'msg'};
+const dec=new TextDecoder('latin1');
+const b2s=(u,a,b)=>{let t='';for(let i=a;i<b;i++)t+=String.fromCharCode(u[i]);return t};
+const s2b=t=>Uint8Array.from(t,c=>c.charCodeAt(0)&255);
+const zs=async(d,C)=>new Uint8Array(await new Response(new Blob([d]).stream().pipeThrough(new C('deflate'))).arrayBuffer());
+const wait=()=>new Promise(f=>setTimeout(f));
+
+/* jumlah komponen warna JPEG (1 = abu-abu, 3 = RGB, 4 = CMYK) */
+const jpgComps=(u,a,b)=>{for(let i=a+2;i<b-10;){if(u[i]!==255){i++;continue}const k=u[i+1];if(k>=192&&k<=207&&k!==196&&k!==200&&k!==204)return u[i+9];i+=k===255?1:(k===216||k===1||(k>=208&&k<=215))?2:2+(u[i+2]<<8|u[i+3])}return 0};
+
+/* ---------- membaca struktur PDF ---------- */
+async function parse(u){
+ const s=dec.decode(u);
+ if(!s.slice(0,1024).includes('%PDF-'))throw'Berkas ini bukan PDF yang valid.';
+ if(/\/Encrypt\s*(\d+\s+\d+\s+R|<<)/.test(s))throw'PDF ini terkunci (terenkripsi), jadi tidak dapat dikompres.';
+ const objs=new Map(),re=/(\d+)\s+(\d+)\s+obj\b/g;let m;
+ while((m=re.exec(s))){
+  const hs=m.index,bs=re.lastIndex,e0=s.indexOf('endobj',bs),e=e0<0?s.length:e0;
+  const body=s.slice(bs,e),k=body.search(/>>\s*stream(\r\n|\n|\r)/),o={num:+m[1],gen:+m[2],hs,d0:bs};
+  if(k<0){o.dict=body;o.end=e+6}
+  else{
+   const ds=bs+k+body.slice(k).match(/^>>\s*stream(\r\n|\n|\r)/)[0].length;
+   o.dict=body.slice(0,k+2);o.d1=bs+k+2;o.ds=ds;o.st=1;
+   const lm=o.dict.match(/\/Length\s+(\d+)(\s+\d+\s+R)?/);let de=-1;
+   if(lm&&!lm[2]&&/^\s*endstream/.test(s.slice(ds+ +lm[1],ds+ +lm[1]+12)))de=ds+ +lm[1];
+   if(de<0){de=s.indexOf('endstream',ds);if(de<0)de=e;if(s[de-1]=='\n')de--;if(s[de-1]=='\r')de--}
+   o.de=de;const ee=s.indexOf('endobj',de);o.end=ee<0?s.length:ee+6;
+  }
+  re.lastIndex=o.end;
+  if(/\/Type\s*\/XRef|\/Linearized/.test(o.dict))continue;
+  objs.set(o.num,o);
+ }
+ const imgs=[],inObj=[];let imgBytes=0,px=0;
+ for(const o of objs.values()){
+  if(!o.st)continue;const d=o.dict;
+  if(/\/Type\s*\/ObjStm/.test(d)){
+   try{
+    const raw=/FlateDecode/.test(d)?await zs(u.subarray(o.ds,o.de),DecompressionStream):u.subarray(o.ds,o.de);
+    const n=+d.match(/\/N\s+(\d+)/)[1],fi=+d.match(/\/First\s+(\d+)/)[1];
+    const t=dec.decode(raw.subarray(0,fi)).trim().split(/\s+/).map(Number);
+    for(let i=0;i<n;i++)inObj.push([t[2*i],o.num,i]);
+   }catch(x){throw'Struktur PDF ini belum dapat dibaca dengan benar.'}
+   continue;
+  }
+  if(!/\/Subtype\s*\/Image/.test(d))continue;
+  const f=d.match(/\/Filter\s*(\[[^\]]*\]|\/\w+)/);
+  if(!f||f[1].replace(/[\[\]\s]/g,'')!=='/DCTDecode'||/\/ImageMask\s+true|\/Mask\b|\/Decode\b/.test(d))continue;
+  const w=+(d.match(/\/Width\s+(\d+)/)||0)[1],h=+(d.match(/\/Height\s+(\d+)/)||0)[1],len=o.de-o.ds;
+  if(!w||!h||len<15000||![1,3].includes(jpgComps(u,o.ds,o.de)))continue;
+  imgs.push({o,w,h,len});imgBytes+=len;px+=w*h;
+ }
+ const rm=[...s.matchAll(/\/Root\s+(\d+\s+\d+\s+R)/g)].pop(),im=[...s.matchAll(/\/Info\s+(\d+\s+\d+\s+R)/g)].pop();
+ if(!rm)throw'Struktur PDF tidak dikenali.';
+ return{u,objs,imgs,inObj,total:u.length,imgBytes,px,other:u.length-imgBytes,root:rm[1],info:im&&im[1]};
+}
+
+/* ---------- mengompres satu gambar ---------- */
+const cv=document.createElement('canvas'),cx=cv.getContext('2d');
+const mkBmp=u=>{const b=new Blob([u],{type:'image/jpeg'});return createImageBitmap(b,{imageOrientation:'none'}).catch(()=>createImageBitmap(b))};
+async function enc(bmp,sc,q){
+ const W=Math.max(1,Math.round(bmp.width*sc)),H=Math.max(1,Math.round(bmp.height*sc));
+ cv.width=W;cv.height=H;cx.fillStyle='#fff';cx.fillRect(0,0,W,H);cx.imageSmoothingQuality='high';cx.drawImage(bmp,0,0,W,H);
+ const b=await new Promise(f=>cv.toBlob(f,'image/jpeg',q));
+ return{d:new Uint8Array(await b.arrayBuffer()),w:W,h:H};
+}
+const ratioT=(P,lv)=>lv.tg?Math.max(.03,(lv.tg*P.total-P.other)/P.imgBytes):0;
+async function pick(bmp,L,lv,len,r){
+ const s0=Math.min(1,lv.cap/L);
+ if(!lv.tg)return enc(bmp,s0,lv.q);
+ const t=len*r;let c;
+ for(const[k,q]of[[1,.6],[1,.4],[.75,.4],[.6,.3],[.5,.25],[.4,.2]]){c=await enc(bmp,s0*k,q);if(c.d.length<=t)break}
+ return c;
+}
+
+/* ---------- menyusun ulang PDF ---------- */
+async function build(P,lv,onp){
+ const t0=performance.now(),r=ratioT(P,lv),rep=new Map(),u=P.u,n=P.imgs.length;
+ for(let i=0;i<n;i++){
+  const im=P.imgs[i];onp(i,n);await wait();
+  try{
+   const bmp=await mkBmp(u.subarray(im.o.ds,im.o.de));
+   if(bmp.width===im.w&&bmp.height===im.h){
+    const c=await pick(bmp,Math.max(im.w,im.h),lv,im.len,r);
+    if(c.d.length<im.len*.95)rep.set(im.o.num,c);
+   }
+   bmp.close();
+  }catch(x){}
+ }
+ onp(n,n);
+ const parts=[],off=new Map();let pos=0;
+ const put=d=>{if(typeof d=='string')d=s2b(d);parts.push(d);pos+=d.length};
+ put(Uint8Array.of(37,80,68,70,45,49,46,55,10,37,226,227,207,211,10));
+ for(const o of P.objs.values()){
+  off.set(o.num,{t:1,o:pos,g:o.gen});
+  const c=rep.get(o.num);
+  if(c){
+   let d=b2s(u,o.d0,o.d1).trim().replace(/^<<|>>$/g,'');
+   d=d.replace(/\/(Width|Height|BitsPerComponent|Length)\s+\d+(\s+\d+\s+R)?/g,'')
+      .replace(/\/(Filter|ColorSpace|DecodeParms)\s*(\[[^\]]*\]|<<[^>]*>>|\d+\s+\d+\s+R|\/\w+)/g,'');
+   put(`${o.num} ${o.gen} obj\n<<${d} /Width ${c.w} /Height ${c.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${c.d.length}>>\nstream\n`);
+   put(c.d);put('\nendstream\nendobj\n');
+  }else{put(u.subarray(o.hs,o.end));put('\n')}
+ }
+ for(const[k,st,i]of P.inObj)if(!P.objs.has(k)&&!off.has(k))off.set(k,{t:2,o:st,g:i});
+ let mx=0;for(const k of off.keys())mx=Math.max(mx,k);
+ const X=mx+1,xo=pos;off.set(X,{t:1,o:xo,g:0});
+ const rows=new Uint8Array((X+1)*7);
+ for(let k=0;k<=X;k++){
+  const e=off.get(k)||{t:0,o:0,g:k?0:65535},p=k*7;
+  rows[p]=e.t;rows[p+1]=e.o>>>24;rows[p+2]=e.o>>>16&255;rows[p+3]=e.o>>>8&255;rows[p+4]=e.o&255;rows[p+5]=e.g>>8&255;rows[p+6]=e.g&255;
+ }
+ const z=await zs(rows,CompressionStream);
+ put(`${X} 0 obj\n<</Type/XRef/Size ${X+1}/W[1 4 2]/Root ${P.root}${P.info?'/Info '+P.info:''}/Filter/FlateDecode/Length ${z.length}>>\nstream\n`);
+ put(z);put(`\nendstream\nendobj\nstartxref\n${xo}\n%%EOF\n`);
+ return{blob:new Blob(parts,{type:'application/pdf'}),size:pos,sec:(performance.now()-t0)/1000,n:rep.size};
+}
+
+/* ---------- perkiraan ukuran dan waktu ---------- */
+async function estimate(P){
+ const E={},fb={target:.1,rekom:.35,ekstrem:.06};
+ const big=P.imgs.reduce((a,b)=>b.len>a.len?b:a);
+ let bmp=null,td=0;
+ try{const t=performance.now();bmp=await mkBmp(P.u.subarray(big.o.ds,big.o.de));td=performance.now()-t;if(bmp.width!==big.w||bmp.height!==big.h)bmp=null}catch(x){bmp=null}
+ for(const k in LV){
+  let ratio=fb[k],per=150;
+  if(bmp){
+   try{
+    const t=performance.now(),c=await pick(bmp,Math.max(big.w,big.h),LV[k],big.len,ratioT(P,LV[k]));
+    ratio=Math.min(1,c.d.length/big.len);per=(td+performance.now()-t)/(big.w*big.h/1e6);
+   }catch(x){}
+  }
+  E[k]={size:Math.round(P.other+P.imgBytes*ratio),sec:per*(P.px/1e6)/1000+1.5};
+ }
+ if(bmp)bmp.close();
+ return E;
+}
+
+/* ---------- antarmuka ---------- */
+$('lv').innerHTML=Object.entries(LV).map(([k,v])=>`<label class="lc"><input type="radio" name="lv" value="${k}"${k=='rekom'?' checked':''}><div class="tx"><b>${v.n}</b><span>${v.d}</span><div class="mb"><i id="b-${k}"></i></div></div><div class="est"><strong id="s-${k}">menghitung…</strong><small id="t-${k}"></small></div></label>`).join('');
+
+const lock=b=>{$('go').disabled=b;$('f').disabled=b;document.querySelectorAll('input[name=lv]').forEach(i=>i.disabled=b)};
+
+async function load(f){
+ if(!f)return;
+ $('opts').hidden=$('prog').hidden=$('res').hidden=true;S.P=null;
+ if(!/\.pdf$/i.test(f.name)){msg('Pilih berkas dengan format .pdf.',1);return}
+ S.name=f.name.replace(/\.pdf$/i,'');
+ $('fi').textContent=f.name+' ('+fmt(f.size)+')';
+ msg('Membaca berkas…');
+ try{
+  const P=await parse(new Uint8Array(await f.arrayBuffer()));
+  if(!P.imgs.length){msg('Tidak ditemukan gambar JPEG yang cukup besar di PDF ini, jadi tidak ada yang bisa dikecilkan. Biasanya ini terjadi pada PDF teks murni.',1);return}
+  S.P=P;$('opts').hidden=false;lock(true);
+  for(const k in LV){$('s-'+k).textContent='menghitung…';$('t-'+k).textContent='';$('b-'+k).style.width='0'}
+  msg('Menghitung perkiraan…');await wait();
+  const E=await estimate(P);
+  for(const k in LV){
+   const e=E[k],pc=Math.round((1-e.size/P.total)*100);
+   $('s-'+k).textContent='≈ '+fmt(e.size)+(pc>0?' (hemat '+pc+'%)':'');
+   $('t-'+k).textContent=fT(e.sec);
+   $('b-'+k).style.width=Math.min(100,e.size/P.total*100)+'%';
+  }
+  msg('Ditemukan '+P.imgs.length+' gambar JPEG ('+fmt(P.imgBytes)+', sekitar '+Math.round(P.imgBytes/P.total*100)+'% dari isi berkas).');
+  lock(false);
+ }catch(e){msg(e.message||String(e),1);if(S.P)lock(false)}
+}
+
+$('f').onchange=e=>load(e.target.files[0]);
+const dz=$('drop');
+['dragenter','dragover'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.add('on')}));
+['dragleave','drop'].forEach(v=>dz.addEventListener(v,e=>{e.preventDefault();dz.classList.remove('on')}));
+dz.addEventListener('drop',e=>load(e.dataTransfer.files[0]));
+
+$('go').onclick=async()=>{
+ const P=S.P,lv=LV[document.querySelector('input[name=lv]:checked').value],t0=performance.now();
+ lock(true);$('res').hidden=true;$('prog').hidden=false;$('bi').style.width='0';
+ try{
+  const R=await build(P,lv,(i,n)=>{
+   const el=(performance.now()-t0)/1000;
+   $('bi').style.width=(i/n*100)+'%';
+   $('pt').textContent=i<n?'Memproses gambar '+(i+1)+' dari '+n+(i?', sisa '+fT(el/i*(n-i)):''):'Menyusun ulang berkas PDF…';
+  });
+  $('prog').hidden=true;show(R,lv);
+ }catch(e){$('prog').hidden=true;msg('Kompresi gagal: '+(e.message||e),1)}
+ lock(false);
+};
+
+function show(R,lv){
+ const P=S.P,rs=$('res');rs.hidden=false;
+ if(S.url){URL.revokeObjectURL(S.url);S.url=null}
+ const head=`<div class="st"><div><small>Ukuran awal</small><strong>${fmt(P.total)}</strong></div><div><small>Ukuran akhir</small><strong>${fmt(R.size)}</strong></div><div><small>Waktu proses</small><strong>${tt(R.sec)}</strong></div></div>`;
+ if(!R.n||R.size>=P.total){
+  rs.innerHTML=head+'<p class="note">Pada level ini tidak ada penghematan, karena gambar di dalamnya sudah cukup kecil. Berkas asli sebaiknya tetap dipakai.</p>';return;
+ }
+ S.url=URL.createObjectURL(R.blob);
+ const pc=Math.round((1-R.size/P.total)*100);
+ let extra='';
+ if(lv.tg&&R.size>P.total*lv.tg*1.2)extra=' Target 10% belum sepenuhnya tercapai karena sebagian isi PDF bukan gambar JPEG, misalnya teks dan font.';
+ rs.innerHTML=head+`<div class="mb"><i style="width:${R.size/P.total*100}%"></i></div><p class="note">Ukuran berkurang ${pc}%. ${R.n} dari ${P.imgs.length} gambar berhasil dikompres.${extra}</p><a class="btn" href="${S.url}" download="${S.name.replace(/"/g,'')}-kompres.pdf">Unduh PDF hasil kompres</a>`;
+}
+</script>
+</body>
+</html>
